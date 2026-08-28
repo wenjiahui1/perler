@@ -1,0 +1,9 @@
+# 拼豆底稿生成器配置
+
+[server]
+# HTTP 监听地址
+addr = ":8080"
+
+[data]
+# 色号映射数据文件（291 色，五套色号体系）
+palette_file = "data/colorSystemMapping.json"

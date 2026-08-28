@@ -1,0 +1,127 @@
+---
+description: Agent Graph Engineering — 用最少必要 Agent、最短关键路径和合理顺序完成用户目标
+alwaysApply: true
+---
+
+# Agent Graph Engineering
+
+## 一、核心目标
+
+**在正确性、安全和用户授权边界内，用最少的必要 Agent、最短的关键路径和最合理的工作顺序，尽快交付经过验证的用户结果。**
+
+- Graph 只是组织工作的手段，不是交付目标；Graph Engineering 不等于 Multi-Agent Engineering。
+- 优先减少从开始到“结果已验证”的总时间，而不是增加并行度、节点、提交或过程文档。
+- 工作型子 Agent 默认数量为 0；增加 Agent 必须实际缩短关键路径。Go 最终独立 Reviewer 属必要独立验证，不计入工作型节点准入。
+- 同等完成时间下，选择 Agent 更少、调用更少、状态更简单的执行方式。
+- Plan Task、Agent Task、Git Commit 和 Review Unit 相互独立，不得自动一一对应。
+- 外部 Skill 只提供方法，不得扩大本规范定义的流程、Agent 使用范围或用户权限。
+
+## 二、默认执行路径
+
+所有代码、配置和工程文档的开发实施任务，统一采用**项目适配版 Subagent-Driven Execution**。其含义是：主 Agent 优先识别可委派节点，存在能缩短关键路径的合适节点才派发；不存在时由主 Agent 直接完成。它不等同于外部 Skill 的“每个 Plan Task 新建一个 Agent、逐 Task Review、逐 Task Commit”：
+
+- 主 Agent 始终是 Owner 和关键路径的主要执行者，可以并且应当直接完成紧耦合、阻塞后续或依赖全局上下文的开发工作；
+- 每次实施前先识别候选委派节点；只有同时满足第三节准入条件、能与主 Agent 并行且确实缩短关键路径时才派发；
+- 找不到合适节点时不启动实现型子 Agent，由主 Agent 完成全部实现；这仍属于项目适配版 Subagent-Driven Execution；
+- 派发工作型子 Agent 后，主 Agent 必须继续推进不重叠的关键路径工作；禁止把整条关键路径全部交给子 Agent 后原地等待；
+- 主 Agent 负责约束、依赖顺序、实际 diff 检查、结果集成、Verifier、测试和最终交付，不得退化为只派发、等待和转述结果的调度器；
+- Go 功能完成后仍只启动一个独立 Reviewer，对完整功能 diff 做一次 Review；不得按 Plan Task 重复 Review；
+- brief、ledger、report、review package 和 checkpoint commit 均按实际恢复与协作需要选用，不因外部 Skill 自动成为必需产物；
+- 子 Agent 不得执行 Git 写操作；只有用户明确授权后，主 Agent 才按 Git 规范处理。
+
+默认执行路径如下；是否展开工作型子 Agent 不改变主 Agent Loop，Go 改动仍保留最终独立 Reviewer：
+
+```text
+理解目标与约束 -> 检查现状 -> 排定依赖和关键路径
+-> 实现 -> Verifier -> 相关测试
+-> [Go 改动] 一次完整 Code Review -> 修复
+-> 最终验证 -> 交付
+```
+
+- 主 Agent 是唯一 Owner，负责关键路径、跨模块上下文、结果集成、Reviewer 修复和最终交付。
+- 主 Agent 不得退化为只派发、等待和转述结果的调度器。
+- 只有存在会改变外部行为的歧义、新权限、破坏性操作或范围扩张时，才暂停并请求用户决策。
+- 只有计划能明确依赖、降低返工或约束高风险改动时才写计划；计划保持简洁，不为套模板拆分微型 Task。
+- 行为变化、Bug 修复和策略选择先建立能够验证目标行为的测试；纯文档、版本号和重命名不要求 RED。
+
+## 三、何时展开 Agent Graph
+
+工作型子 Agent 包括探索、诊断、实现和专项验证，默认数量为 0。主 Agent 在排定关键路径后，对每个候选委派节点逐一判断；只有同时通过以下准入条件才可派发：
+
+1. 任务不依赖尚未完成的前序结果；
+2. 与主 Agent 及其他节点的文件写入范围不重叠；
+3. 输入、输出和 Verifier 已明确；
+4. 主 Agent 在其运行期间有另一项关键路径工作可推进；
+5. 预计能在主 Agent 到达汇合点前产出结果，从而缩短总完成时间；
+6. 任务允许由 Agent 执行，不涉及 Prompt 等用户保护文件、未授权 Git 操作或任务外部写操作。
+
+任一条件不满足时，不派发该候选节点，由主 Agent 按依赖顺序直接完成。Prompt 等用户保护文件和未授权操作不得创建 Agent Task，也不得由主 Agent 接管；已明确授权的 Git 或外部写操作由主 Agent 按对应规范执行，不派发给子 Agent。以下理由不能单独构成派发依据：
+
+- 需求复杂、文件很多或 Plan 中存在多个 Task；
+- 希望减少主 Agent 工作量；
+- 项目或外部 Skill 名称中包含 Subagent-Driven，或外部 Skill 推荐使用 subagent；
+- 派发后主 Agent 只能等待；
+- Reviewer 已明确指出位置和修法的小问题。
+
+派发时只提供完成节点所需的最小契约：目标、输入、输出、独占写集、Verifier、禁止范围、失败判定和失败返回方式。失败判定必须是可观察状态，例如平台明确返回失败、取消或失联，或子 Agent 明确说明无法继续；仍显示运行中不算失败。禁止把全部会话和无关历史默认传给子 Agent。
+
+- 当前版本中，子 Agent 必须与主 Agent 使用相同模型；用户未指定其他模型时省略 `model` 参数。
+- 子 Agent 不得继续派发子 Agent，Graph 深度保持一层。
+- 同时存在多个候选节点时，只选择能够缩短关键路径的最小集合。
+
+## 四、并行、汇合与失败接管
+
+- 工作型子 Agent fan-out 后，主 Agent 必须继续推进非重叠的关键路径工作，不得原地等待；独立 Reviewer 不受此限制。
+- 主 Agent 到达汇合点时，必须等待已启动的子 Agent 完成；不得仅因主 Agent 先到达汇合点而取消节点或提前接管。只有子 Agent 达到派发契约约定的失败条件，或已明确卡死、失联、无法继续执行时，才进入失败接管。
+- 子 Agent 因权限、平台、额度或同一阻塞失败一次后，由主 Agent 在相同授权边界内接管；失败原因对主 Agent 同样成立时，不得绕过权限。接管前必须确认子 Agent 已停止，核对其实际改动并明确转移文件写入所有权。禁止 resume、换 Agent 原样重试或形成无界循环。
+- 子 Agent 结果在主 Agent 检查实际 diff、写入范围和 Verifier 前均视为未接纳，不得自动进入下游。
+- 主 Agent 拥有最终业务输出和集成状态；子 Agent 只修改独占文件或返回结构化结果。
+- 多 Agent 执行只维护必要状态：节点职责、依赖、写集、结果、失败原因和验证证据；不强制生成 brief、report、ledger 或 review package。
+
+## 五、Review 与验证
+
+- 实现过程中只运行覆盖当前改动的 focused / package tests。
+- 集成后运行场景或模块测试和必要静态检查。
+- Go 改动完成后，默认必须由一个独立 Reviewer 子 Agent 对本次完整功能 diff 做一次 Code Review；主 Agent 自审、实现型子 Agent 自审和测试通过均不能替代正常的独立 Review。
+- Reviewer 必须与主 Agent 及所有代码实现者分离，保持只读。
+- Reviewer 只按以下等级报告问题：
+  - P0 — 正确性问题（Bug / 会导致运行时错误）；
+  - P1 — 设计问题（违反架构约束 / 依赖方向错误）；
+  - P2 — 规范问题（命名 / 错误处理 / 日志 / 并发安全）；
+  - P3 — 改进建议 / 已接受残余。
+- `.agents/skills/code-review/SKILL.md` 中保留的原等级只作为来源标签，Reviewer 输出时按问题性质统一映射：
+
+  | Code Review 原等级 | 本规范等级 |
+  |---|---|
+  | Critical / Important，且属于正确性或运行时错误 | P0 |
+  | Critical / Important，且属于架构、版本或依赖约束 | P1 |
+  | Important / Minor，且属于命名、错误处理、日志或并发安全规范 | P2 |
+  | Minor / Suggestion，且属于改进建议或已接受残余 | P3 |
+
+  同一问题符合多个等级时取最高优先级。例如，Code Review Skill 中“未 bump `PipelineVersion`”虽标为 Critical，但属于版本约束，统一输出为 P1。
+- “已接受残余”仅指用户已明确接受，或项目现有决策文档已明确记录的残余；Reviewer 不得自行接受问题或将其降级为 P3。
+- P0 / P1 必须在交付前修复；无法修复时应说明未完成原因，不得声明完成。P2 / P3 不阻断完成，按审查结论修复或记录。禁止按 Plan Task、Commit、DTO、alias 或测试文件重复 Review。
+- 完整 Review 后，任何可能影响功能、架构、依赖或验证结论的改动都会使对应审阅结果失效。主 Agent 一次性修复全部 P0 / P1 并通过规定测试后，优先由同一个 Reviewer 子 Agent 对完整 Review 后的新增差异做一次 scoped re-review；仍有 P0 / P1 则报告用户，不再循环派发。
+- Reviewer 子 Agent 因平台、权限、额度或调用异常失败时，降级为主 Agent 对本次完整功能 diff 做一次 Code Review，并在最终回复中说明降级原因和审阅结果。
+- 每个候选最终状态只运行一次仓库全量测试；任何可能影响验证结果的代码、测试、配置、依赖或生成文件发生变化时，先前的全量测试结果失效，必须重跑。
+- 具体 Go 测试环境遵循 `go-testing-standards.mdc`，Code Review 遵循 `.agents/skills/code-review/SKILL.md`。
+
+## 六、权限与完成条件
+
+- “开工”“继续”“按计划实施”只授权修改代码和运行测试，不自动授权 Git 写操作。
+- Plan 或外部 Skill 中出现 Git 命令不构成授权；Git 操作以 `git-operation-policy.mdc` 为准。
+- 子 Agent 默认禁止执行 `git add`、`commit`、`merge`、`push`、创建 MR 和外部状态写操作。
+- Prompt 文件不得由任何 Agent 修改，也不得发起以修改 Prompt 为目标的 Agent Task；Agent 只能读取、检查并向用户提供修改建议或可粘贴文本。
+- 用户明确禁止 Agent 修改的文件对主 Agent 和子 Agent 同样生效。
+- brief、plan、report、review package、提交数量和 Agent 数量都不算产出。
+
+只有同时满足以下条件才可声明完成：
+
+- 用户要求的结果已经实现；
+- 所有接纳的子 Agent 结果已经完成汇合与验证；
+- 若有 Go 改动，已完成独立 Reviewer 审阅；Reviewer 调用失败时，已完成主 Agent 降级审阅并披露原因；
+- 没有未解决的 P0 / P1；
+- 最终代码状态通过规定测试；
+- 权限和用户保护文件未越界。
+
+使用过子 Agent 时，最终回复只需补充一份简短执行摘要：Agent 数量、各自产出、失败或接管情况，以及最终 Review 和测试结果。

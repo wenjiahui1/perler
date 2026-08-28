@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>拼豆底稿生成器</title>
+<link rel="stylesheet" href="/static/css/style.css">
+<link rel="manifest" href="/static/manifest.json">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#4f46e5">
+</head>
+<body>
+<div class="container">
+  <h1>拼豆底稿生成器</h1>
+
+  <!-- 上传区 -->
+  <div class="panel" id="uploadPanel">
+    <div id="dropZone">
+      <p><strong>点击或拖拽图片到此处</strong></p>
+      <p style="font-size:12px;color:#999;margin-top:6px;">支持 JPG / PNG，或导入 CSV 数据文件</p>
+    </div>
+    <input type="file" id="fileInput" accept="image/png,image/jpeg,.csv" class="hidden">
+  </div>
+
+  <!-- 参数区 -->
+  <div class="panel hidden" id="controlPanel">
+    <h2>参数设置</h2>
+    <div class="row">
+      <div class="field">
+        <label>粒度（横向格子数）: <span id="granularityVal">50</span></label>
+        <input type="range" id="granularity" min="10" max="300" value="50">
+      </div>
+      <div class="field">
+        <label>合并阈值: <span id="thresholdVal">30</span></label>
+        <input type="range" id="threshold" min="0" max="100" value="30">
+      </div>
+      <div class="field">
+        <label>处理模式</label>
+        <select id="mode">
+          <option value="dominant">卡通模式（主色）</option>
+          <option value="average">真实模式（平均色）</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>色号系统</label>
+        <select id="colorSystem">
+          <option value="MARD">MARD</option>
+          <option value="COCO">COCO</option>
+          <option value="漫漫">漫漫</option>
+          <option value="盼盼">盼盼</option>
+          <option value="咪小窝">咪小窝</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>&nbsp;</label>
+        <button class="btn secondary" id="reprocessBtn">重新生成</button>
+      </div>
+      <div class="field">
+        <label>&nbsp;</label>
+        <button class="btn secondary" id="cropBtn">重新裁剪</button>
+      </div>
+      <div class="field">
+        <label>&nbsp;</label>
+        <button class="btn" id="aiOptimizeBtn">AI 优化</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 结果区 -->
+  <div class="grid2 hidden" id="resultPanel">
+    <div>
+      <div class="panel">
+        <h2>预览 <span class="hint">悬停查看色号</span></h2>
+        <div class="canvas-wrap">
+          <canvas id="previewCanvas"></canvas>
+          <div id="tooltip" class="hidden"></div>
+        </div>
+        <div id="statusMsg">处理中...</div>
+        <div class="actions">
+          <button class="btn" id="downloadPatternBtn">下载图纸</button>
+          <button class="btn" id="downloadStatsBtn">下载统计图</button>
+          <button class="btn" id="downloadCsvBtn">导出 CSV</button>
+          <button class="btn secondary" id="removeBgBtn">一键去背景</button>
+          <button class="btn secondary" id="downloadSettingsBtn">下载设置</button>
+        </div>
+      </div>
+
+      <!-- 编辑工具 -->
+      <div class="panel">
+        <h2>手动编辑</h2>
+        <div class="row">
+          <button class="tool-btn" id="toolNone">浏览</button>
+          <button class="tool-btn" id="toolPaint">上色</button>
+          <button class="tool-btn" id="toolErase">橡皮擦</button>
+          <button class="tool-btn" id="toolReplace">颜色替换</button>
+        </div>
+        <div class="row" id="paintRow" style="margin-top:10px;">
+          <div class="field">
+            <label>画笔颜色</label>
+            <input type="color" id="paintColor" value="#FF0000">
+          </div>
+          <div class="field" id="replaceSourceWrap">
+            <label>源颜色（点击画布选取）</label>
+            <input type="text" id="replaceSource" readonly placeholder="点击画布">
+          </div>
+          <div class="field" id="replaceTargetWrap">
+            <label>目标颜色</label>
+            <input type="color" id="replaceTarget" value="#0000FF">
+          </div>
+          <div class="field">
+            <label>&nbsp;</label>
+            <button class="btn secondary" id="replaceApplyBtn">执行替换</button>
+          </div>
+          <div class="field">
+            <label>&nbsp;</label>
+            <button class="tool-btn" id="toolMagnifier">放大镜</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="panel">
+        <h2>去除杂色 <span class="hint">点击颜色可排除/恢复</span></h2>
+        <div id="totalInfo"></div>
+        <ul id="statsList"></ul>
+      </div>
+
+      <!-- 色板管理 -->
+      <div class="panel">
+        <h2>色板管理 <span class="hint" id="paletteCount"></span></h2>
+        <div class="row">
+          <button class="btn secondary" id="paletteAllBtn">全选</button>
+          <button class="btn secondary" id="paletteNoneBtn">全不选</button>
+          <button class="btn secondary" id="paletteSaveBtn">保存并应用</button>
+        </div>
+        <div id="paletteList" class="palette-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 专心拼豆 -->
+  <div class="panel hidden" id="focusPanel">
+    <h2>专心拼豆 <span class="hint">点击当前颜色的格子标记完成</span></h2>
+    <div class="row" style="margin-bottom:12px;">
+      <div class="field">
+        <label>当前颜色</label>
+        <select id="focusColor"></select>
+      </div>
+      <div class="field">
+        <label>进度</label>
+        <span id="focusProgress">0 / 0</span>
+      </div>
+      <div class="field">
+        <label>用时</label>
+        <span id="focusTimer">00:00</span>
+      </div>
+      <div class="field">
+        <label>&nbsp;</label>
+        <button class="btn secondary" id="focusExitBtn">退出专心模式</button>
+      </div>
+    </div>
+    <div class="canvas-wrap">
+      <canvas id="focusCanvas"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- 图片裁剪弹窗 -->
+<div class="modal hidden" id="cropModal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h3>裁剪图片</h3>
+      <button class="modal-close" data-close="cropModal">&times;</button>
+    </div>
+    <div class="crop-stage">
+      <canvas id="cropCanvas"></canvas>
+    </div>
+    <p class="hint" style="margin:8px 0;">拖拽鼠标在图上框选裁剪区域</p>
+    <div class="row">
+      <button class="btn" id="cropConfirmBtn">确认裁剪</button>
+      <button class="btn secondary" data-close="cropModal">取消</button>
+    </div>
+  </div>
+</div>
+
+<!-- AI 优化弹窗 -->
+<div class="modal hidden" id="aiModal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h3>AI 图片优化</h3>
+      <button class="modal-close" data-close="aiModal">&times;</button>
+    </div>
+    <div class="field" style="margin-bottom:10px;">
+      <label>提示词（可选）</label>
+      <textarea id="aiPrompt" rows="3" placeholder="默认：chibi画风，白底，16-bit 像素风"></textarea>
+    </div>
+    <div class="ai-preview row hidden" id="aiPreviewRow">
+      <div>
+        <p class="hint">原图</p>
+        <img id="aiPreviewBefore" alt="原图">
+      </div>
+      <div>
+        <p class="hint">优化后</p>
+        <img id="aiPreviewAfter" alt="优化后">
+      </div>
+    </div>
+    <div class="progress hidden" id="aiProgressWrap">
+      <div class="progress-bar" id="aiProgressBar"></div>
+    </div>
+    <p id="aiStatus" class="hint"></p>
+    <div class="row">
+      <button class="btn" id="aiStartBtn">开始优化</button>
+      <button class="btn hidden" id="aiUseBtn">使用此图</button>
+      <button class="btn secondary" data-close="aiModal">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 下载设置弹窗 -->
+<div class="modal hidden" id="dlModal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h3>下载设置</h3>
+      <button class="modal-close" data-close="dlModal">&times;</button>
+    </div>
+    <div class="row" style="flex-direction:column;align-items:flex-start;gap:10px;">
+      <label class="check"><input type="checkbox" id="dlShowGrid" checked> 显示网格线</label>
+      <div class="field">
+        <label>网格线间隔: <span id="dlGridIntervalVal">10</span></label>
+        <input type="range" id="dlGridInterval" min="5" max="50" value="10">
+      </div>
+      <label class="check"><input type="checkbox" id="dlShowCoords" checked> 显示坐标</label>
+      <label class="check"><input type="checkbox" id="dlShowKeys" checked> 显示色号</label>
+      <label class="check"><input type="checkbox" id="dlIncludeStats" checked> 包含统计区</label>
+      <div class="field">
+        <label>网格线颜色</label>
+        <input type="color" id="dlGridColor" value="#CCCCCC">
+      </div>
+    </div>
+    <div class="row" style="margin-top:12px;">
+      <button class="btn" id="dlConfirmBtn">下载图纸</button>
+      <button class="btn secondary" data-close="dlModal">取消</button>
+    </div>
+  </div>
+</div>
+
+<!-- 放大镜浮层 -->
+<div id="magnifier" class="hidden">
+  <canvas id="magnifierCanvas" width="200" height="200"></canvas>
+  <p class="hint" style="text-align:center;">框选区域：按住鼠标拖拽</p>
+</div>
+
+<script src="/static/js/app.js"></script>
+<script>
+// PWA Service Worker 注册
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/static/sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>

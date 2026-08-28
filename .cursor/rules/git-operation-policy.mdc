@@ -1,0 +1,41 @@
+---
+description: Git 操作规范（可直接用 / 用户同意后可用 / 完全禁止）
+alwaysApply: true
+---
+
+# Git 操作规范
+
+Agent 对 Git 的操作按三级约束。用户规则（如「未要求不要 commit」）与本文件冲突时，以**更严格**的为准；用户**明确要求**放宽时，遵循本文件对应级别。
+
+## 一、可直接使用（只读 / 无损查询）
+
+无需用户额外授权，可随时执行，例如：
+
+- `git status`、`git diff`、`git log`、`git show`
+- `git branch`（查看）、`git rev-parse`、`git merge-base`
+- `git blame`、`git stash list`（仅查看）
+- 其它**不改写工作区、不改写分支、不访问远程写操作**的只读命令
+
+## 二、用户明确要求后可使用
+
+仅当用户在当前对话中**明确要求**（如「帮我提交」「git commit」「把改动 add 进去」「合并到 release」「push 一下」「推远端」）时才可执行：
+
+- `git add`（含路径级 add；避免无必要的 `git add .`，优先只暂存相关文件）
+- `git commit`（遵循仓库既有 commit 规范与用户安全协议：不用 `--no-verify`、不 amend 远程已推送提交等，除非用户另行明确授权）
+- `git merge`（仅合并用户点名的分支/引用；合并前先 `git status` / `git log` 确认当前分支与目标；有冲突时停下说明冲突文件，不擅自 `--abort` / 强行解决无关冲突）
+- `git checkout` / `git switch` 创建新分支或切换已有本地分支（不含强制丢弃本地修改）
+- `git push` / `git push -u`（仅推送当前对话明确要求的分支；默认推送到已跟踪 remote；禁止擅自改 remote / 改分支名）
+
+执行前应：`git status` + `git diff` 确认工作区干净或用户已知晓；commit 时 message 用 HEREDOC；提交/合并/推送后复查 `git status`。
+
+若用户未明确要求，**不要**主动 add / commit / merge / push。
+
+## 三、高风险与完全禁止
+
+以下操作即使用户要求也**不得**由 Agent 执行；应提醒本规则并请用户自行操作：
+
+- 强制推送: `git push --force`、`git push -f`、`git push --force-with-lease`
+- 改写历史或高风险重置：`git rebase`、`git reset --hard`、`git commit --amend`
+- 强制/破坏性丢弃：`git clean -fd`、覆盖未提交改动的 checkout、删除远程分支等
+
+说明：用户要求完全禁止清单中的操作时，回复应简要说明「项目 Git 规则禁止 Agent 执行该项」，并给出用户可自行复制的命令建议（如有）。

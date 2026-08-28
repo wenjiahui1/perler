@@ -1,0 +1,88 @@
+---
+description: Go 单测 / 冒烟 / 集成测试规范 — 含 build tag 与 Skip 约定
+globs: "**/*_test.go,internal/testutil/**"
+alwaysApply: true
+---
+
+# Go 测试规范
+
+## 测试文件命名
+
+### 单元测试（默认、无 build tag）
+
+- 源文件 `foo.go` 的单测必须落在同目录 **`foo_test.go`**
+- **禁止**旁路文件名：`foo_semantic_test.go` / `foo_biz_test.go` / `foo_coverage_test.go` 等
+- 同一 `foo_test.go` 内用多个 `Test*` / 子测试组织用例
+- 包内共享 test helper 可放 `*_helpers_test.go` 或 `export_test.go`（只放 helper，不承载某一业务文件的主用例）
+- **体量**：`*_test.go` **不**受生产代码「单文件 ≤500 行」限制（见 [go-coding-standards.mdc](./go-coding-standards.mdc)）
+
+### 冒烟 / 集成（单独放开）
+
+带 `//go:build smoke` 或 `//go:build integration` 时，允许与源文件对应的专用后缀，避免与默认单测混编：
+
+- `foo_smoke_test.go`
+- `foo_integration_test.go`
+
+仍应能对应到被测的 `foo.go`（或该组件的主入口文件），禁止完全无关的随意命名。
+
+## Build tags（互斥）
+
+真实外网依赖用 tag 隔离，**默认 `go test ./...` 不编译它们**：
+
+| Tag | 含义 |
+|-----|------|
+| `integration` | 集成测试 |
+| `smoke` | 冒烟测试 |
+
+禁止同一文件 `//go:build smoke && integration`。缺环境时 **Skip，禁止 Fail**。
+
+## Agent 沙箱内执行 Go 命令
+
+- Agent 应先使用 Go 默认环境直接执行 `go test`、`go build` 等命令；禁止预先覆盖 `GOCACHE`、`GOMODCACHE`、`GOTMPDIR` 或 `TMPDIR`。
+- 如果命令仅因沙箱无权写入 Go 标准缓存或系统临时目录而失败，应通过当前 Agent 平台的权限审批机制，使用原命令和默认 Go 环境重新执行。
+- 权限申请应限制在具体的 `go test`、`go build` 等命令，不得借此执行无关操作。
+- 禁止为了绕过沙箱权限，擅自将缓存重定向到 `/tmp`、`/private/tmp`、项目目录或其他自定义路径。
+- 如果权限申请被拒绝或当前平台不支持提权，应向用户报告阻塞；只有用户明确同意后，才可使用项目内临时缓存，并提前说明磁盘占用和清理方式。
+- 沙箱权限错误不属于测试失败，不得将其报告为测试用例失败或测试通过。
+
+## 联调环境变量（全部可选）
+
+需要外部环境（如鉴权 cookie、真实用户 ID）的用例，通过环境变量注入。某个用例需要其中若干个时：
+
+- **缺任意一个所需变量 → `t.Skip`，不要 Fatal**
+- 不需要某变量的用例，不得因该变量未设而 Skip
+
+Helper 统一放在 `internal/testutil`，提供 `RequireEnv` 等（未设即 Skip）。
+
+```bash
+# 按需 export；不配则对应依赖它的冒烟/集成自动 Skip
+export SOME_TOKEN='...'
+
+go test -tags=smoke ./internal/... -run TestXxx -v -count=1
+go test -tags=integration ./internal/... -run TestIntegration_Xxx -v -count=1
+```
+
+## 业务语义优先
+
+冒烟/集成优先断言业务不变量，禁止只验「HTTP 通了」。鉴权/权益/配额类依赖失败可 Skip 并写明原因，勿冒充 PASS。
+
+### 业务语义失败必须保留，交由用户判断
+
+测试编码的是已确认的业务不变量，而实现、模型或依赖当前做不到时，**失败本身就是结果**，不是套件卫生问题。越是这种 BadCase 越要留着。
+
+本条适用于 **单测、冒烟、集成**。
+
+**禁止**为了让测试变绿：
+
+- 删除该 Case
+- 把期望终点改成实际错误行为（例如应空卡改成允许硬失败、空断言或 Skip）
+- 换成更容易过的测试单例
+- 用 Skip / Log / 放宽断言冒充通过（环境不足除外）
+
+**必须**：
+
+- 保留原 Case 与原期望，让断言失败（`t.Fatal` / 断言失败）
+- 向用户报告：业务语义、实际结果、未擅自改测试
+- 由用户决定：改产品 / 接受合同变更，或维持红灯
+
+环境类 Skip 仍按上文「缺任意一个所需变量 → Skip」；沙箱权限错误不属于测试失败。

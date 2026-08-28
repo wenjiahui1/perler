@@ -1,0 +1,51 @@
+---
+description: Go 编码规范 — 编写或修改 Go 代码时必须遵循
+globs: "**/*.go"
+alwaysApply: true
+---
+
+# Go 编码规范
+
+编写或修改 Go 代码时，必须遵循以下规范。完整参考：`.agents/skills/code-review/SKILL.md`。
+
+## 代码体量
+
+- 生产代码（非 `*_test.go`）单个文件最多 **500 行**，超出需拆分
+- **`*_test.go` 不受 500 行限制**（表驱动/黑盒套件允许更长；仍建议按被测文件组织，避免无关堆砌）
+- 单个函数最多 **80 行**，超出需拆分为子函数（测试 helper / 子测试逻辑同样适用）
+
+## 错误处理
+
+- 禁止 `_ = xxx()` 静默吞错，除非附带注释说明安全原因
+- 错误用 `fmt.Errorf("操作描述: %w", err)` 包装上下文
+- 日志用结构化字段记录错误，不要用 `log.Error("msg:%s", err)` 格式化
+
+## 依赖方向
+
+- 接口在消费方定义，实现在实现侧
+- 构造函数强制传入依赖，禁止 `nil` fallback 伪 DI（`if xxx == nil { xxx = globalDefault }`）
+
+## 并发与 Context
+
+- goroutine 中必须正确传播 context
+- Redis / DB / HTTP 外部调用必须设置超时
+- channel 发送要配合 `select + ctx.Done()` 防止 goroutine 泄漏
+
+## 命名
+
+- 遵循 Go camelCase，不允许 `raw_Items` 这类 snake_case
+- 包名短小、全小写、不加冗余后缀（如 `userService`）
+- 拼写正确：`third`（非 `thrid`）、`Params`（非 `Parms`）、`Handle`（非 `Handel`）
+
+## 接口设计
+
+- 小而专注，优先单方法接口
+- 接收接口，返回结构体
+- 通过组合构建复合接口
+
+## 性能
+
+- 已知大小的切片用 `make([]T, 0, n)` 预分配
+- 循环拼接字符串用 `strings.Builder` 或 `strings.Join`
+- 高频分配考虑 `sync.Pool`
+

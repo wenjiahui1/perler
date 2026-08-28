@@ -1,0 +1,17 @@
+{
+  "name": "拼豆底稿生成器",
+  "short_name": "拼豆生成器",
+  "description": "生成拼豆图纸的 Web 工具",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f6fa",
+  "theme_color": "#4f46e5",
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
