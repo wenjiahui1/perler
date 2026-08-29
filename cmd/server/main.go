@@ -4,8 +4,10 @@ package main
 import (
 	"flag"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
+	"strconv"
 
 	"perler/internal/api"
 	"perler/internal/config"
@@ -16,6 +18,21 @@ import (
 )
 
 func main() {
+	// 结构化日志：文本输出 + 源码位置（文件:行号），便于定位报错代码
+	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
+		Level:     slog.LevelInfo,
+		AddSource: true,
+		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
+			// 源码路径只保留 文件:行号，去掉完整路径噪音
+			if a.Key == slog.SourceKey {
+				if src, ok := a.Value.Any().(*slog.Source); ok {
+					a.Value = slog.StringValue(src.File + ":" + strconv.Itoa(src.Line))
+				}
+			}
+			return a
+		},
+	})))
+
 	configPath := flag.String("config", "etc/config.toml", "配置文件路径")
 	flag.Parse()
 
@@ -33,12 +50,15 @@ func main() {
 	// 初始化 TrueType 字体（图纸中文渲染；失败时自动回退点阵）
 	utils.InitTTF(16)
 
-	// 三方接口：火山引擎即梦 AI（可选，未配置 AK/SK 时 /api/ai-optimize 返回 501）
+	// 三方接口：火山引擎 AI（可选，未配置 AK/SK 时 /api/ai-optimize 返回 501）
+	// 模型通过环境变量 VOLC_REQ_KEY 选择：seededit_v3.0（默认）/ jimeng_t2i_v40
 	var aiOptimizer api.AIOptimizer
 	ak, sk := os.Getenv("VOLC_ACCESS_KEY_ID"), os.Getenv("VOLC_SECRET_ACCESS_KEY")
 	if ak != "" && sk != "" {
-		aiOptimizer = &volcAIAdapter{client: volcengine.New(ak, sk)}
-		log.Printf("火山引擎 AI 优化已启用")
+		reqKey := os.Getenv("VOLC_REQ_KEY")
+		client := volcengine.NewWithModel(ak, sk, reqKey)
+		aiOptimizer = &volcAIAdapter{client: client}
+		log.Printf("火山引擎 AI 优化已启用（模型: %s）", client.Model())
 	} else {
 		log.Printf("未配置 VOLC_ACCESS_KEY_ID / VOLC_SECRET_ACCESS_KEY，AI 优化不可用")
 	}

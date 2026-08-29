@@ -759,17 +759,21 @@ $('aiStartBtn').onclick = async () => {
     if (data.error) throw new Error(data.error);
 
     setProgress(85);
-    $('aiStatus').textContent = '下载优化结果...';
-    // 通过后端代理下载结果图（避免跨域）
-    const fetchResp = await fetch('/api/fetch-image', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: data.imageUrl }),
-    });
-    const fetchData = await fetchResp.json();
-    if (fetchData.error) throw new Error(fetchData.error);
+    // data URL（后端 base64 兜底）直接使用；http(s) URL 走代理下载避免跨域
+    if (data.imageUrl.startsWith('data:')) {
+      aiState.optimizedDataUrl = data.imageUrl;
+    } else {
+      $('aiStatus').textContent = '下载优化结果...';
+      const fetchResp = await fetch('/api/fetch-image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: data.imageUrl }),
+      });
+      const fetchData = await fetchResp.json();
+      if (fetchData.error) throw new Error(fetchData.error);
+      aiState.optimizedDataUrl = fetchData.dataUrl;
+    }
 
-    aiState.optimizedDataUrl = fetchData.dataUrl;
     $('aiPreviewAfter').src = aiState.optimizedDataUrl;
     $('aiPreviewRow').classList.remove('hidden');
     $('aiUseBtn').classList.remove('hidden');
